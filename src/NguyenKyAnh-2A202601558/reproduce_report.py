@@ -7,7 +7,7 @@ Chạy từ thư mục gốc của Lab:
 
 Tuỳ chọn:
     --embedder mock|local     (mặc định: local nếu cài được sentence-transformers)
-    --chunker  fixed|heading  (mặc định: heading)
+    --chunker  fixed|clause   (mặc định: clause)
     --matrix                  chạy toàn bộ ma trận cấu hình để so sánh
 
 Mọi con số trong báo cáo đều là output thô của script này. Script in kèm fingerprint
@@ -41,7 +41,7 @@ _spec.loader.exec_module(mypkg)
 from ingest import chunk_document, load_documents  # noqa: E402
 
 CHUNK_SIZE, OVERLAP, TOP_K = 400, 50, 3
-MAX_HEADING_CHUNK = 600
+MAX_CLAUSE_CHUNK = 600
 
 PAIRS = [
     ("Người mua có 15 ngày để gửi yêu cầu Trả hàng/Hoàn tiền.",
@@ -121,10 +121,16 @@ def extractive_llm(prompt: str) -> str:
         ref = int(ref_match.group(1))
         body = re.sub(r"^\[\d+\]\s*\(nguồn:[^)]*\)\s*", "", block.strip())
 
-        for raw in re.split(r"(?<=[.!?:])\s+|\n", body):
-            sentence = raw.strip(" -*#\t")
+        lines = [ln.strip(" -*#\t") for ln in re.split(r"(?<=[.!?])\s+|\n", body)]
+        for idx, sentence in enumerate(lines):
             if len(sentence) < 12:
                 continue
+            # Câu dẫn kết thúc bằng ":" (vd "…hội đủ các điều kiện sau:") không mang
+            # đáp án — nối thêm các dòng liệt kê ngay sau nó để chunk trả lời đủ ý.
+            if sentence.endswith(":"):
+                follow = [ln for ln in lines[idx + 1 : idx + 4] if ln and len(ln) > 8]
+                if follow:
+                    sentence = sentence + " " + "; ".join(follow)
             hits = sum(1 for kw in keywords if kw in _norm(sentence))
             if hits == 0:
                 continue
@@ -169,8 +175,8 @@ def make_embedder(kind: str):
 
 
 def make_chunker(kind: str):
-    if kind == "heading":
-        return mypkg.HeadingChunker(max_chunk_size=MAX_HEADING_CHUNK), f"HeadingChunker({MAX_HEADING_CHUNK})"
+    if kind == "clause":
+        return mypkg.ClauseChunker(max_chunk_size=MAX_CLAUSE_CHUNK), f"ClauseChunker({MAX_CLAUSE_CHUNK})"
     return mypkg.FixedSizeChunker(CHUNK_SIZE, OVERLAP), f"FixedSizeChunker({CHUNK_SIZE},{OVERLAP})"
 
 
@@ -252,7 +258,7 @@ def evaluate(embedder, chunker, verbose: bool = True) -> tuple[int, int]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--embedder", choices=["mock", "local"], default="local")
-    parser.add_argument("--chunker", choices=["fixed", "heading"], default="heading")
+    parser.add_argument("--chunker", choices=["fixed", "clause"], default="clause")
     parser.add_argument("--matrix", action="store_true", help="chạy ma trận so sánh cấu hình")
     args = parser.parse_args()
 
@@ -269,7 +275,7 @@ def main() -> int:
         rows = []
         for emb_kind in ["mock", "local"]:
             embedder, backend = make_embedder(emb_kind)
-            for chk_kind in ["fixed", "heading"]:
+            for chk_kind in ["fixed", "clause"]:
                 chunker, chunker_name = make_chunker(chk_kind)
                 total, hits = evaluate(embedder, chunker, verbose=False)
                 rows.append((emb_kind, chunker_name, total, hits))

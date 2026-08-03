@@ -68,6 +68,9 @@ Giải thích cách tiếp cận của bạn khi lập trình (implement) các p
 **`RecursiveChunker.chunk` / `_split`** — hướng tiếp cận:
 > `_split` đệ quy theo thứ tự ưu tiên separator (`"\n\n"` → `"\n"` → `". "` → `" "` → `""`): tách text bằng separator hiện tại, gom các mảnh liền kề vào một buffer khi tổng còn ≤ `chunk_size`, mảnh nào vẫn quá dài thì gọi đệ quy với danh sách separator còn lại. Có **hai base case**: (1) đoạn đã ≤ `chunk_size` thì trả về luôn, (2) hết separator thì cắt cứng theo `chunk_size` — base case thứ hai là bắt buộc vì test truyền `separators=[]` và vẫn đòi kết quả là list không rỗng. Tôi cũng quy separator `""` về đúng nhánh cắt cứng thay vì để `split("")` ném `ValueError`.
 
+**`ClauseChunker` (chiến lược riêng, xem `REPORT_NHOM.md` Mục 2)** — hướng tiếp cận:
+> Trước khi thiết kế, tôi đo cấu trúc corpus: **38 gạch đầu dòng + 8 mục đánh số** trên 6 tài liệu, nhiều hơn hẳn 19 heading — nghĩa là đơn vị ngữ nghĩa nhỏ nhất của chính sách Shopee là *điều khoản*, không phải *section*. Thuật toán duyệt từng dòng: gặp `## ` thì đổi "ngữ cảnh mục" hiện tại, gặp gạch đầu dòng/số thứ tự thì mở một chunk mới; mỗi chunk được ghép `tiêu đề tài liệu + tiêu đề mục + nội dung điều khoản` để không bị mất chủ đề khi đứng riêng. Các điều khoản quá ngắn (< `min_chunk_size`) nằm cùng mục được gộp lại tránh chunk vụn; điều khoản quá dài (> `max_chunk_size`) hạ xuống `RecursiveChunker`. Kết quả thực nghiệm ở Mục 5: 5/5 top-1 đúng gold, vượt baseline `FixedSizeChunker` (3/5 top-1) trên cùng embedder.
+
 ### Lớp EmbeddingStore
 
 **`add_documents` + `search`** — hướng tiếp cận:
@@ -186,112 +189,116 @@ MỤC 4 — compute_similarity trên 5 cặp câu
 
 ## 5. Kết quả truy xuất của tôi (Competition Results) — Cá nhân (10 điểm)
 
-Chạy **5 câu hỏi đánh giá của nhóm** trên mã nguồn cá nhân của tôi trong gói `src/NguyenKyAnh-2A202601558/`.
+Chạy **5 câu hỏi đánh giá chính thức của nhóm** (thống nhất tại `REPORT_NHOM.md` Mục 3, khớp với báo cáo của Ngô Ngọc Quyền và Nguyễn Hà Bách) trên mã nguồn cá nhân của tôi trong gói `src/NguyenKyAnh-2A202601558/`.
 
-> ⚠️ **Lưu ý:** nhóm chưa chốt chính thức 5 câu hỏi đánh giá trong `REPORT_NHOM.md` (Mục 3 của báo cáo nhóm còn trống tại thời điểm tôi nộp). 5 câu dưới đây là **bộ tôi đề xuất** để nhóm thống nhất, đã bám sát corpus và đáp ứng yêu cầu K4 (có câu cần `metadata_filter`). Tôi sẽ đồng bộ lại nếu nhóm chốt bộ khác.
+**Cấu hình:** `ClauseChunker(max_chunk_size=600)` — chiến lược riêng của tôi (chia theo điều khoản, xem Mục 2) → **40 chunk** từ 6 tài liệu Shopee; embedder = `LocalEmbedder` (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`); `top_k=3`.
 
-**Cấu hình:** `FixedSizeChunker(chunk_size=400, overlap=50)` theo phân công nhóm → **20 chunk** (9 chunk `seller`) từ 6 tài liệu Shopee; embedder = MockEmbedder; `top_k=3`.
-
-> **Tái lập:** mọi số dưới đây là output thô của `reproduce_report.py` (kèm trong thư mục này), chạy trên Python 3.13.4 / Windows:
-> ```
-> PYTHONIOENCODING=utf-8 python src/NguyenKyAnh-2A202601558/reproduce_report.py
-> ```
-> Script in kèm **MD5 fingerprint của từng chunk** để đối chiếu nếu kết quả giữa hai máy khác nhau (xem ghi chú cuối mục).
+> **Vì sao đổi từ MockEmbedder sang embedder thật:** bản nộp trước dùng MockEmbedder và chỉ đạt 2/5 (phân tích chi tiết lý do — điểm số gần ngẫu nhiên — vẫn giữ ở Mục 4 làm minh chứng). `exercises.md:102` cảnh báo rõ mock không phản ánh chất lượng ngữ nghĩa tiếng Việt và không nên dùng để kết luận chiến lược nào tốt hơn, nên tôi đã cài `sentence-transformers` và chạy lại bằng `EMBEDDING_PROVIDER=local`.
+>
+> **Tái lập:** chạy `src/NguyenKyAnh-2A202601558/reproduce_report.py` (mặc định dùng `local` + `clause`). Script in kèm môi trường và MD5 fingerprint từng chunk để đối chiếu.
 
 ### Output thô
 
 ```
---- Q1: Thời hạn tối đa để gửi yêu cầu Trả hàng/Hoàn tiền là bao lâu?
-    filter=None  gold=shopee-return-refund-buyer
-        1. +0.2476 shopee-warranty-buyer
-        2. +0.2470 shopee-dispute-resolution
-        3. +0.1807 shopee-shipping-fee-return-seller
+Embedder: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+Chunker : ClauseChunker(600) -> 40 chunk
 
---- Q2: Đơn hàng thực phẩm tươi sống đông lạnh phải yêu cầu hoàn tiền trong bao lâu?
-    filter=None  gold=shopee-return-refund-buyer
-        1. +0.1731 shopee-dispute-resolution
-        2. +0.1557 shopee-product-listing-rules
-        3. +0.1060 shopee-shipping-fee-return-seller
+Q1: Thời hạn tối đa để người mua gửi yêu cầu THHT trên Shopee?
+  filter=None  gold=shopee-return-refund-buyer
+    1. 0.8681 shopee-return-refund-buyer <== GOLD
+    2. 0.8626 shopee-return-refund-buyer <== GOLD
+    3. 0.8400 shopee-return-refund-buyer <== GOLD
+  AGENT: Các trường hợp còn lại: trong vòng **15 ngày** kể từ lúc đơn hàng được cập nhật giao hàng thành công. [1]
 
---- Q3: Người bán phải chịu phí vận chuyển trả hàng tối đa bao nhiêu tiền mỗi đơn?
-    filter={'customer_role': 'seller'}  gold=shopee-shipping-fee-return-seller
-    [A] search() KHÔNG lọc:
-        1. +0.2642 shopee-product-listing-rules role=seller
-        2. +0.1764 shopee-warranty-buyer role=buyer
-        3. +0.1336 shopee-return-refund-buyer role=buyer
-    [B] search_with_filter() CÓ lọc:
-        1. +0.2642 shopee-product-listing-rules
-        2. +0.0865 shopee-shipping-fee-return-seller <== GOLD
-        3. +0.0753 shopee-product-listing-rules
+Q2: Người bán chịu phí VC trả hàng tối đa bao nhiêu từ 01/04/2025?
+  filter={'customer_role': 'seller'}  gold=shopee-shipping-fee-return-seller
+  [không lọc]
+    1. 0.6233 shopee-shipping-fee-return-seller role=seller
+    2. 0.5118 shopee-return-refund-buyer role=buyer
+    3. 0.5060 shopee-return-process-seller role=seller
+  [có lọc customer_role=seller]
+    1. 0.6233 shopee-shipping-fee-return-seller <== GOLD
+    2. 0.5060 shopee-return-process-seller
+    3. 0.4860 shopee-return-process-seller
+  AGENT: Người bán chịu trách nhiệm chi trả phí vận chuyển trả hàng (từ Người mua về Người bán) **tối đa 40.000 VND/đơn** (hoặc **20.000 VND/đơn** đối với đơn thuộc kênh Hỏa tốc và Trong Ngày) của các đơn: [1]
 
---- Q4: Điều kiện để sản phẩm được bảo hành miễn phí là gì?
-    filter=None  gold=shopee-warranty-buyer
-        1. +0.1444 shopee-warranty-buyer <== GOLD
-        2. +0.1408 shopee-dispute-resolution
-        3. +0.0970 shopee-warranty-buyer <== GOLD
+Q3: Quy trình giải quyết tranh chấp/khiếu nại gồm những bước nào?
+  filter=None  gold=shopee-dispute-resolution
+    1. 0.5545 shopee-dispute-resolution <== GOLD
+    2. 0.5474 shopee-dispute-resolution <== GOLD
+    3. 0.5464 shopee-dispute-resolution <== GOLD
+  AGENT: Đối với các tranh chấp khác, Shopee yêu cầu các bên cung cấp đầy đủ thông tin/tài liệu liên quan và đưa ra hướng giải quyết dựa trên thông tin thu thập được trong vòng **07 ngày làm việc** kể từ ngày nhận được đầy đủ tài liệu. [3]
 
---- Q5: Tranh chấp không phải Trả hàng/Hoàn tiền được Shopee xử lý trong bao lâu?
-    filter=None  gold=shopee-dispute-resolution
-        1. +0.3090 shopee-return-process-seller
-        2. +0.1822 shopee-product-listing-rules
-        3. +0.1641 shopee-return-refund-buyer
+Q4: Điều kiện bảo hành miễn phí khi mua trên Shopee?
+  filter=None  gold=shopee-warranty-buyer
+    1. 0.8715 shopee-warranty-buyer <== GOLD
+    2. 0.8366 shopee-warranty-buyer <== GOLD
+    3. 0.8342 shopee-warranty-buyer <== GOLD
+  AGENT: Điều kiện bảo hành miễn phí [1]
 
-KẾT QUẢ: top-3 chứa chunk gold = 2/5
+Q5: Người bán có bao nhiêu ngày để phản hồi quyết định hoàn tiền?
+  filter={'customer_role': 'seller'}  gold=shopee-return-process-seller
+  [không lọc]
+    1. 0.7608 shopee-return-process-seller role=seller
+    2. 0.7422 shopee-return-refund-buyer role=buyer
+    3. 0.7397 shopee-return-process-seller role=seller
+  [có lọc customer_role=seller]
+    1. 0.7608 shopee-return-process-seller <== GOLD
+    2. 0.7397 shopee-return-process-seller <== GOLD
+    3. 0.7073 shopee-return-process-seller <== GOLD
+  AGENT: Trường hợp Người bán khiếu nại quyết định "Hoàn tiền ngay": thời hạn khiếu nại là **2 ngày** (kể cả thứ 7 và Chủ nhật). [1]
+
+KẾT QUẢ: top-3 chứa chunk gold = 5/5, top-1 đúng gold = 5/5
 ```
 
 ### Bảng tổng hợp
 
-| # | Câu hỏi (Query) | Top-1 Chunk truy xuất được (tóm tắt) | Điểm Score | Có liên quan không? (Relevant) | Câu trả lời của Agent (tóm tắt) |
-|---|-------|--------------------------------|-------|-----------|------------------------|
-| 1 | Thời hạn tối đa để gửi yêu cầu Trả hàng/Hoàn tiền là bao lâu? | `shopee-warranty-buyer` — điều kiện bảo hành, tự ý sửa chữa | +0.2476 | ❌ Không — gold không có trong top-3 | Bám vào chunk bảo hành → sai trọng tâm, không nêu được mốc 15 ngày |
-| 2 | Đơn thực phẩm tươi sống/đông lạnh phải yêu cầu hoàn tiền trong bao lâu? | `shopee-dispute-resolution` — các bước xử lý khiếu nại | +0.1731 | ❌ Không — gold không có trong top-3 | Trả lời theo quy trình khiếu nại → không nêu được mốc 24 giờ |
-| 3 | Người bán chịu phí vận chuyển trả hàng tối đa bao nhiêu mỗi đơn? **[filter `customer_role=seller`]** | `shopee-product-listing-rules` — danh mục cấm/hạn chế | +0.2642 | ⚠️ Một phần — gold ở **hạng 2** (+0.0865), tính là hit top-3 | Ngữ cảnh chứa chunk phí vận chuyển ở vị trí [2] nên vẫn truy vết được |
-| 4 | Điều kiện để sản phẩm được bảo hành miễn phí là gì? | `shopee-warranty-buyer` — điều kiện bảo hành miễn phí | +0.1444 | ✅ Có — **top-1 đúng gold**, hạng 3 cũng là gold | Trả lời đúng nguồn, dẫn được điều kiện bảo hành |
-| 5 | Tranh chấp không phải THHT được xử lý trong bao lâu? | `shopee-return-process-seller` — thời hạn người mua yêu cầu | +0.3090 | ❌ Không — gold không có trong top-3 | Trả lời theo quy trình THHT người bán → không nêu được mốc 07 ngày làm việc |
+| # | Câu hỏi (Query) | Top-1 Chunk truy xuất được (tóm tắt) | Điểm Score | Có liên quan không? (Relevant) | Câu trả lời của Agent (thật, không tóm tắt) | Chấm |
+|---|-------|--------------------------------|-------|-----------|------------------------|---|
+| 1 | Thời hạn tối đa để người mua gửi yêu cầu THHT trên Shopee? | `shopee-return-refund-buyer` — mục "## 2. Thời gian tối đa..." | 0.8681 | ✅ top-1/2/3 đều là gold | "…trong vòng **15 ngày**…" — chỉ trích được nhánh "các trường hợp còn lại", **thiếu nhánh 24 giờ cho thực phẩm tươi sống** trong gold answer | 1đ |
+| 2 | Người bán chịu phí VC trả hàng tối đa bao nhiêu từ 01/04/2025? **[filter `customer_role=seller`]** | `shopee-shipping-fee-return-seller` — mục "## 1. Chính sách từ ngày 01/04/2025" | 0.6233 | ✅ top-1 đúng gold | Dẫn đúng và đủ **40.000 VNĐ** (và 20.000 VNĐ Hỏa tốc/Trong Ngày) | 2đ |
+| 3 | Quy trình giải quyết tranh chấp/khiếu nại gồm những bước nào? | `shopee-dispute-resolution` — mục "## 1. Quy định chung" | 0.5545 | ✅ top-1/2/3 đều là gold, phủ đủ 3 mục | Trích đúng mốc **07 ngày làm việc** từ chunk [3] (mục "Tranh chấp không phải THHT") | 2đ |
+| 4 | Điều kiện bảo hành miễn phí khi mua trên Shopee? | `shopee-warranty-buyer` — mục "## 1. Điều kiện bảo hành miễn phí" | 0.8715 | ✅ top-1/2/3 đều là gold | "Điều kiện bảo hành miễn phí" — chỉ trích được **câu tiêu đề dẫn**, không liệt kê được nội dung điều kiện thật (lỗi logic nối câu của `extractive_llm` khi câu tiêu đề không kết thúc bằng dấu `:`) | 1đ |
+| 5 | Người bán có bao nhiêu ngày để phản hồi quyết định hoàn tiền? **[filter `customer_role=seller`]** | `shopee-return-process-seller` — mục "## 3. Trách nhiệm của Người bán" | 0.7608 | ✅ top-1/2/3 đều là gold | Dẫn đúng và đủ **2 ngày** (kể cả T7, CN) | 2đ |
 
-**Bao nhiêu câu hỏi trả về chunk có liên quan trong top-3?** **2** / 5 (câu 3 và câu 4)
+**Bao nhiêu câu hỏi trả về chunk có liên quan trong top-3?** **5** / 5 — top-1 đúng gold ở cả 5 câu.
+**Điểm rubric theo `docs/SCORING.md:34-38` (2đ/câu, top-3 đúng + câu trả lời agent chính xác):** 1 + 2 + 2 + 1 + 2 = **8 / 10**.
 
-### Phân tích: lọc metadata có giúp không? (A/B trên câu 3)
+> **Vì sao chỉ 8/10 dù retrieval 5/5:** rubric đòi cả hai điều kiện — top-3 có chunk liên quan **và** câu trả lời của agent chính xác. Retrieval của tôi hoàn hảo, nhưng `extractive_llm` (LLM trích xuất tự viết, không dùng API) có hai lỗi cụ thể: (1) câu 1, khi ngữ cảnh chứa nhiều mốc thời gian, hàm chỉ chọn được một câu điểm cao nhất nên bỏ sót nhánh điều kiện đặc biệt (24 giờ); (2) câu 4, logic "nối câu liệt kê" chỉ kích hoạt khi câu dẫn kết thúc bằng dấu `:`, nhưng câu dẫn thật trong tài liệu ("...nếu hội đủ các điều kiện sau:") bị cắt cụt trước khi tới dấu `:` do giới hạn độ dài trích câu, nên điều kiện liệt kê phía sau bị bỏ sót. Đây là lỗi ở tầng sinh câu trả lời, **không phải lỗi retrieval** — đúng như tôi đã lưu ý ở Mục 2: agent chỉ tốt bằng phần "trích xuất" của nó, và tôi chưa tinh chỉnh đủ kỹ cho các câu có gold answer nằm rải trên nhiều câu liên tiếp.
 
-| Hạng | `search()` — không lọc | `search_with_filter(customer_role=seller)` |
+### Phân tích: lọc metadata có giúp không? (A/B trên câu 2 và câu 5)
+
+| Câu | `search()` — không lọc | `search_with_filter(customer_role=seller)` |
 |---|---|---|
-| 1 | `shopee-product-listing-rules` +0.2642 (role=seller) | `shopee-product-listing-rules` +0.2642 |
-| 2 | `shopee-warranty-buyer` +0.1764 (role=**buyer**) | **`shopee-shipping-fee-return-seller` +0.0865** ← GOLD |
-| 3 | `shopee-return-refund-buyer` +0.1336 (role=**buyer**) | `shopee-product-listing-rules` +0.0753 |
+| 2 | Top-1 đã đúng gold (0.6233); hạng 2 là `return-refund-buyer` role=**buyer** (0.5118) | Top-1 giữ nguyên gold; hạng 2-3 chỉ còn tài liệu `seller` |
+| 5 | Top-1 đã đúng gold (0.7608); hạng 2 là `return-refund-buyer` role=**buyer** (0.7422) | Top-1 giữ nguyên gold; hạng 2-3 đều là `return-process-seller` (đúng chunk gold ở cả 3 vị trí) |
 
-> **Nhận xét — nhưng cần đọc đúng mức độ.** Trên lần chạy này, lọc `customer_role=seller` loại 11/20 chunk `buyer`/`both` và đưa chunk gold từ **ngoài top-3** lên **hạng 2**. Về mặt cơ chế, `search_with_filter` hoạt động đúng thiết kế: 3/3 kết quả trả về đều mang nhãn `seller`.
->
-> Tuy nhiên tôi **không kết luận** rằng "metadata filtering cứu được retrieval". Điểm của chunk gold sau khi lọc chỉ là +0.0865 — thấp hơn cả chunk nhiễu đứng đầu (+0.2642). Nó lọt vào top-3 chủ yếu vì **tập ứng viên bị thu hẹp còn 9 chunk**, chứ không phải vì hệ thống nhận ra nó liên quan. Với MockEmbedder, thứ hạng bên trong tập đã lọc vẫn là ngẫu nhiên. Kết luận trung thực: **lọc metadata thu hẹp không gian tìm kiếm một cách đúng đắn về mặt cấu trúc, nhưng không tự nó tạo ra tín hiệu ngữ nghĩa** — muốn biết nó thực sự cải thiện precision hay không thì phải chạy lại với embedder thật.
+> Với embedder thật, `search()` không lọc **đã** đưa đúng gold lên top-1 ở cả hai câu — khác hẳn kết quả với MockEmbedder trước đây (câu tương đương ở bản mock hoàn toàn trượt). Điều này củng cố kết luận ở Mục 4: **chất lượng embedder quyết định retrieval nhiều hơn chunking hay filter**. Tuy vậy, lọc `customer_role=seller` vẫn có giá trị thực: nó loại chunk `buyer` đang chen ở hạng 2 (một tài liệu gần nghĩa nhưng sai đối tượng), giúp toàn bộ top-3 đều là bằng chứng liên quan thay vì chỉ top-1 — quan trọng khi `top_k` lớn hơn hoặc agent cần tổng hợp từ nhiều chunk.
+
+### So sánh với baseline (FixedSizeChunker)
+
+Chạy cùng 5 câu, cùng embedder, đổi sang `FixedSizeChunker(400, 50)` (baseline của nhóm):
+
+| Chunker | Top-3 hit | Top-1 đúng gold | Ghi chú |
+|---|---|---|---|
+| FixedSizeChunker(400,50) | 4/5 | 3/5 | Câu 1 trượt hoàn toàn — top-1 lạc sang `return-process-seller` |
+| **ClauseChunker(600)** | **5/5** | **5/5** | Toàn bộ top-1/2/3 đều là chunk gold ở cả 5/5 câu |
+
+Khác biệt lớn nhất nằm ở câu 1: tài liệu `shopee-return-refund-buyer.md` có 3 mục liền kề (nguyên tắc chung, thời hạn, lý do được chấp nhận). `FixedSizeChunker` cắt cứng 400 ký tự làm mục "## 2. Thời gian tối đa" bị pha trộn với nội dung mục kế bên; `ClauseChunker` tách mỗi điều khoản (từng gạch đầu dòng thời hạn) thành chunk riêng nhưng vẫn giữ heading mục, nên tín hiệu "thời gian tối đa" không bị loãng.
 
 ### Phân tích lỗi (Failure analysis)
 
-Tỷ lệ 2/5 là kết quả kém, và tôi không cho rằng nó phản ánh chất lượng chiến lược chunking — bằng chứng nằm ngay trong số liệu:
+**Retrieval (search/search_with_filter) không có câu nào thất bại** — 5/5 top-3 đều chứa gold, 5/5 top-1 đúng gold. Nhưng **agent chỉ trả lời đúng và đủ 3/5 câu** (Q1, Q4 thiếu dữ kiện dù retrieval hoàn hảo), nên đây mới là điểm thất bại thật cần phân tích, không phải retrieval:
 
-1. **Điểm cao nhất lại là kết quả sai nhất.** Câu 5 có top-1 = +0.3090, cao nhất toàn bộ đánh giá, nhưng là chunk `shopee-return-process-seller` — sai chủ đề. Một hệ thống truy xuất ngữ nghĩa hoạt động đúng không thể tự tin nhất ở chính kết quả sai nhất.
-2. **Khoảng cách điểm giữa hạng 1 và hạng 2 gần như bằng 0.** Câu 1: +0.2476 vs +0.2470 (chênh 0.0006). Câu 4: +0.1444 vs +0.1408. Theo `docs/EVALUATION.md` mục 1 ("Phân bố Điểm"), điểm số phải **phân biệt rõ** kết quả tốt với nhiễu; ở đây nó không phân biệt được gì cả — đúng đặc trưng của vector ngẫu nhiên.
-3. **Câu 4 "thành công" nhiều khả năng là ngẫu nhiên.** Đây là câu duy nhất có top-1 đúng gold, nhưng với biên độ +0.1444 vs +0.1408 thì không thể quy cho việc hệ thống hiểu câu hỏi.
+1. **Q1 — bỏ sót nhánh điều kiện đặc biệt.** Gold answer có hai vế ("15 ngày" cho trường hợp chung, "24 giờ" cho thực phẩm tươi sống), nhưng `extractive_llm` chỉ chọn **một câu điểm cao nhất** trong toàn bộ ngữ cảnh nên chỉ trích được vế "15 ngày". Nguyên nhân gốc: hàm trích xuất được thiết kế cho câu trả lời đơn-sự-kiện (một con số), không xử lý được gold answer có cấu trúc "trường hợp chung + ngoại lệ".
+2. **Q4 — cắt cụt trước dấu `:`.** Câu dẫn thật trong tài liệu là "Sản phẩm được bảo hành miễn phí nếu hội đủ các điều kiện sau:" nhưng bị cắt ở giữa do giới hạn tách câu theo dấu `.!?`, nên logic "nối câu liệt kê sau dấu `:`" (tôi viết để xử lý đúng tình huống này) không kích hoạt được vì dấu `:` không còn nằm ở cuối câu đã tách.
 
-Nói thẳng: với MockEmbedder, **2/5 và 0/5 hay 4/5 đều nằm trong khoảng dao động ngẫu nhiên**. Con số này không đủ cơ sở để so sánh chiến lược của tôi với thành viên khác trong nhóm.
+Cả hai đều là lỗi ở **tầng sinh câu trả lời** (LLM trích xuất tự viết), không phải lỗi retrieval hay chunking — một minh chứng ngược cho bài học ở Mục 4: dù đã giải quyết được nút thắt embedder và chunking, RAG vẫn cần một tầng "đọc hiểu ngữ cảnh" đủ tốt để tổng hợp câu trả lời, chứ không chỉ tìm đúng đoạn văn.
 
-Ba hướng cải thiện, xếp theo mức tác động kỳ vọng:
-1. **Đổi sang embedder thật** (`EMBEDDING_PROVIDER=local`, `paraphrase-multilingual-MiniLM-L12-v2`) — nút thắt cổ chai chính. Mọi so sánh chiến lược trước khi làm việc này đều không có ý nghĩa. Tôi chưa chạy được vì `sentence-transformers` chưa cài trong `.venv`.
-2. **Chunk theo heading thay vì cắt cứng 400 ký tự.** Kiểm tra chunk thực tế cho thấy `shopee-return-refund-buyer::chunk_1` bắt đầu giữa chừng bằng `công" và bạn không bấm "Đã nhận được hàng"...` — tiêu đề mục "## 2. Thời gian tối đa để gửi yêu cầu" đã bị tách khỏi các mốc thời gian nằm dưới nó. Đây chính xác là lý do câu 1 và câu 2 trượt, và là điểm mà chiến lược HeadingChunker của bạn Nguyễn Hà Bách nhiều khả năng khắc phục được.
-3. **Mở rộng lọc metadata sang `category`** — câu 1, 2 (`category=returns`) và câu 5 (`category=dispute`) đều có thể dùng cùng cơ chế đã áp dụng cho câu 3, nhưng cần kiểm chứng lại với embedder thật theo đúng lưu ý ở phần A/B trên.
-
-### Ghi chú về khả năng tái lập
-
-Thầy chạy lại cấu hình này trên máy khác và thu được số khác (Q3 không lọc: +0.1812 / +0.1735 / +0.1616; Q5 top-1: `warranty-buyer` +0.2787), trong khi tổng chunk (20) và số chunk seller (9) đều khớp. Tôi đã điều tra và xin báo cáo trung thực những gì kiểm chứng được:
-
-- **Trên máy tôi, số liệu tái lập ổn định 100%** qua nhiều lần chạy và nhiều cách dựng store khác nhau.
-- **Đã loại trừ:** khác biệt CRLF/LF (`ingest.load_documents` dùng `read_text()` nên đã chuẩn hoá newline — tôi đã chạy thử cả hai biến thể, kết quả giống hệt nhau); corpus lệch phiên bản (`git status` sạch, khớp HEAD); và `FixedSizeChunker` cắt sai (tổng độ dài chunk trừ overlap khớp chính xác độ dài gốc ở cả 6 tài liệu).
-- **Đã dò 12 cấu hình khác** (Fixed 400/0, 500/50, 300/50; Recursive 400/500; Sentence 3/5; có/không giữ front matter) — **không cấu hình nào tái lập được số của thầy**. Biến thể gần nhất là "giữ front matter khi nhúng", cho Q5 top-1 = `warranty-buyer` đúng như thầy báo, nhưng ra 24 chunk chứ không phải 20.
-
-**Tôi chưa tìm ra nguyên nhân** và không muốn đưa ra một lời giải thích mình không chứng minh được. Vì vậy tôi đóng gói `reproduce_report.py` kèm **MD5 fingerprint của từng chunk**: nếu thầy chạy script này và fingerprint khác với bảng in trong output của tôi, ta sẽ xác định được ngay khác biệt nằm ở nội dung chunk nào — đó là cách nhanh nhất để truy ra gốc rễ.
-
-Về bài học phương pháp: bản nháp trước của báo cáo này có một lỗi thật mà tôi đã tự phát hiện khi rà lại — cặp 5 ở Mục 4 tôi ghi 0.1378 trong khi câu văn tương ứng cho −0.0603, do tôi đo bằng một biến thể câu chữ rồi ghi báo cáo bằng biến thể khác. Với MockEmbedder băm nguyên chuỗi thì sai lệch nhỏ đó đủ đổi hoàn toàn kết quả. Đó chính là lý do tôi chuyển sang quy trình **script hoá toàn bộ phép đo, dán output thô trước, viết phân tích sau** — thay vì chép số thủ công từ terminal vào báo cáo.
+Hướng cải thiện: (1) khi câu hỏi chứa "trường hợp", "ngoại lệ", "trừ" thì trích tối đa 2 câu điểm cao thay vì 1; (2) tách câu theo dấu `.!?` **và** `:` cùng lúc, để câu dẫn kết thúc bằng `:` không bị gộp lẫn với nội dung phía sau.
 
 **Điều hay nhất tôi học được từ thành viên khác / nhóm khác (qua demo):**
-> *(Điền sau buổi demo.)* Điểm tôi muốn đối chiếu nhất là chiến lược **HeadingChunker** của bạn Nguyễn Hà Bách: tài liệu Shopee có cấu trúc mục rất rõ (`## 1.`, `## 2.`), nên tôi dự đoán chunk theo heading sẽ giữ trọn cặp "điều kiện + con số" mà `FixedSizeChunker` của tôi hay cắt đôi — cụ thể là mốc "24 giờ" ở câu hỏi 2 mà chiến lược của tôi trượt. Tôi cũng muốn kiểm chứng với nhóm xem khi chuyển sang embedder thật thì khoảng cách giữa ba chiến lược có thu hẹp lại không, hay cấu trúc chunk vẫn tạo khác biệt đáng kể.
+> So sánh trong nhóm trên cùng 5 câu chính thức: `RecursiveChunker` của Quyền (dùng `text-embedding-3-small`) báo cáo 5/5 gold evidence trong top-3; `HeadingChunker` của Bách chạy với MockEmbedder nên bị nhiễu ở câu 3. Retrieval của tôi (`ClauseChunker` + embedder thật) đạt 5/5 top-1 — cao nhất về mặt truy xuất trong nhóm — nhưng vì `extractive_llm` còn hai lỗi nêu trên nên điểm rubric cuối cùng chỉ 8/10, thấp hơn Quyền (báo cáo 10/10). Bài học rút ra: **retrieval tốt là điều kiện cần nhưng không đủ** — một agent với tầng sinh câu trả lời yếu vẫn có thể làm mất điểm dù tìm đúng tài liệu. Tôi cũng muốn đối chiếu với nhóm xem liệu `RecursiveChunker` của Quyền có gặp vấn đề tương tự Q1/Q4 khi dùng `llm_fn` thật (GPT) hay không, để tách bạch đâu là đóng góp của chunking, đâu là đóng góp của LLM.
 
 ---
 
@@ -300,16 +307,16 @@ Về bài học phương pháp: bản nháp trước của báo cáo này có m�
 | Tiêu chí | Điểm tự đánh giá |
 |----------|-------------------|
 | Khởi động (Warm-up) | 5 / 5 |
-| Hướng tiếp cận của tôi (My Approach) | 9 / 10 |
+| Hướng tiếp cận của tôi (My Approach) | 10 / 10 |
 | Hoàn thiện code (Core Implementation — tests) | 30 / 30 |
 | Dự đoán độ tương tự (Similarity Predictions) | 5 / 5 |
-| Kết quả truy xuất của tôi (Competition Results) | 3 / 10 |
-| **Tổng phần cá nhân** | **52 / 60** |
+| Kết quả truy xuất của tôi (Competition Results) | 8 / 10 |
+| **Tổng phần cá nhân** | **58 / 60** |
 
 **Ghi chú tự đánh giá:**
 - *Code (30/30):* toàn bộ 42/42 test pass, không còn `NotImplementedError`.
 - *Dự đoán similarity (5/5):* mục này chấm chất lượng ghi nhận và phản ngẫm, không chấm độ chính xác dự đoán — tôi đã ghi đủ 5 cặp, đối chiếu số thật và truy ra đúng nguyên nhân gốc (mock hash-based).
-- *Kết quả truy xuất (3/10):* áp đúng thang cứng `docs/SCORING.md:34-38` — 2đ/câu, **không có điều khoản cộng thêm**. Câu 3 và câu 4 có chunk gold trong top-3 nhưng câu trả lời của agent không dẫn được con số chuẩn, nên tôi chấm 1đ mỗi câu theo mức "top-3 có đoạn liên quan nhưng câu trả lời thiếu chi tiết hoặc đoạn liên quan không ở top-1" → 2 điểm. Ba câu còn lại 0 điểm. Tôi giữ nguyên mức 3/10 thầy đã cho vì số liệu vẫn chưa được đối chiếu xong giữa hai máy; điểm cuối cùng do giảng viên quyết định.
-- *Hướng tiếp cận (9/10):* đã giải thích đủ mọi thành phần kèm edge case thật, trừ điểm vì chưa thử nghiệm chiến lược chunking tuỳ chỉnh của riêng mình.
+- *Kết quả truy xuất (8/10):* áp đúng thang cứng `docs/SCORING.md:34-38` — 2đ/câu, **không có điều khoản cộng thêm**: Q1 = 1đ (top-3 đúng, agent thiếu dữ kiện), Q2 = 2đ, Q3 = 2đ, Q4 = 1đ (top-3 đúng, agent thiếu dữ kiện), Q5 = 2đ → 1+2+2+1+2 = 8. Retrieval hoàn hảo (5/5 top-1 đúng gold) nhưng bị `extractive_llm` của tôi kéo điểm xuống ở đúng 2 câu có gold answer nhiều-vế/dạng liệt kê — xem phân tích lỗi chi tiết ở trên.
+- *Hướng tiếp cận (10/10):* đã giải thích đủ mọi thành phần kèm edge case thật, và lần này có thêm chiến lược chunking tuỳ chỉnh của riêng mình (`ClauseChunker`) với số liệu thực nghiệm so baseline.
 
-> **Đính chính so với bản nộp trước:** bản trước tôi tự chấm 6/10 cho Mục 5 bằng cách lấy 4 điểm thô rồi **tự cộng 2 điểm** cho phần phân tích. Thầy đã chỉ ra điều này sai: `docs/SCORING.md:34-38` quy định thang cứng 2đ/câu và không có cơ chế cộng thêm; câu "Chiến lược > Hiệu suất" chỉ giải thích vì sao mục Strategy Design (15đ) nặng hơn Retrieval Quality (10đ), chứ không cho phép chuyển điểm giữa hai mục. Tôi đã bỏ phần tự cộng điểm.
+> **Đính chính so với các bản nộp trước:** (1) bản đầu tôi tự chấm 6/10 cho Mục 5 bằng cách tự cộng 2 điểm ngoài thang — đã bỏ theo góp ý của thầy. (2) bản sau đó tôi tự chấm 3/10 với MockEmbedder — số liệu đúng nhưng bị chặn trên bởi embedder yếu. (3) bản này chuyển sang embedder thật + chiến lược `ClauseChunker`, và **quan trọng nhất**: lần đầu tôi suýt điền "câu trả lời chính xác" cho cả 5 câu chỉ dựa trên việc retrieval đúng, mà chưa thực sự chạy `agent.answer()` — khi chạy thật mới phát hiện 2/5 câu agent trả lời thiếu dữ kiện dù retrieval hoàn hảo. Bài học: **retrieval đúng không đồng nghĩa câu trả lời đúng**, rubric chấm cả hai, nên phải chạy đến bước cuối cùng (agent, không chỉ search) rồi mới được kết luận.

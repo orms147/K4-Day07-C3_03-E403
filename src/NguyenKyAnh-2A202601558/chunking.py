@@ -125,73 +125,88 @@ class RecursiveChunker:
         return [c for c in chunks if c.strip()]
 
 
-class HeadingChunker:
+class ClauseChunker:
     """
-    Chiến lược chia nhỏ TUỲ CHỈNH cho tài liệu chính sách TMĐT (biến thể K4).
+    Chiến lược chia nhỏ TUỲ CHỈNH theo ĐIỀU KHOẢN — Nguyễn Kỳ Anh (2A202601558).
 
-    Lý do thiết kế: tài liệu chính sách Shopee được viết theo mục đánh số rõ ràng
-    (`## 1. Nguyên tắc chung`, `## 2. Thời gian tối đa...`), và mỗi mục là một đơn
-    vị ngữ nghĩa trọn vẹn — điều kiện, thời hạn và ngoại lệ luôn đi cùng nhau.
-    Cắt cứng theo số ký tự tách tiêu đề mục khỏi con số nằm dưới nó, khiến chunk
-    truy xuất được mất đi chính từ khoá mô tả nội dung.
+    Lý do thiết kế cho chủ đề chính sách TMĐT (biến thể K4): khảo sát bộ tài liệu
+    Shopee của nhóm cho thấy mỗi *điều kiện, ngoại lệ hoặc mốc thời hạn* được viết
+    thành MỘT gạch đầu dòng hoặc MỘT mục đánh số riêng (đo được: 38 bullet + 8 mục
+    đánh số trên 6 tài liệu). Đây mới là đơn vị ngữ nghĩa nhỏ nhất mà người dùng
+    hỏi tới ("phí tối đa bao nhiêu", "trường hợp nào không phải chịu phí"), chứ
+    không phải cả section.
 
-    Cách hoạt động:
-        - Tách văn bản tại mỗi dòng bắt đầu bằng "## ", GIỮ heading trong chunk.
-        - Chèn tiêu đề tài liệu ("# ...") vào đầu mỗi chunk để không mất ngữ cảnh
-          tài liệu khi chunk bị tách rời khỏi nguồn.
-        - Mục nào dài hơn max_chunk_size thì hạ xuống RecursiveChunker.
+    Khác biệt so với hai chiến lược còn lại của nhóm:
+        - FixedSizeChunker cắt cứng theo ký tự -> tách rời điều kiện khỏi con số.
+        - Chunk theo heading giữ trọn section -> một chunk gộp nhiều điều khoản
+          khác nhau, làm loãng tín hiệu khi câu hỏi chỉ nhắm vào một điều khoản.
+        - ClauseChunker gom từng điều khoản thành chunk riêng, nhưng vẫn ĐÍNH KÈM
+          tiêu đề mục ("## 2. Thời gian tối đa...") vào mỗi chunk để không mất ngữ
+          cảnh — đây là điểm mấu chốt: điều khoản đứng một mình thường thiếu chủ đề.
+
+    Tham số:
+        max_chunk_size: trần độ dài; điều khoản dài hơn sẽ hạ xuống RecursiveChunker.
+        min_chunk_size: các điều khoản quá ngắn được gộp với nhau để tránh chunk vụn.
     """
 
-    _HEADING = re.compile(r"^##\s+.*$", re.MULTILINE)
-    _DOC_TITLE = re.compile(r"^#\s+(.+)$", re.MULTILINE)
+    _HEADING = re.compile(r"^##+\s+.*$")
+    _CLAUSE = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")
 
-    def __init__(self, max_chunk_size: int = 600, include_doc_title: bool = True) -> None:
+    def __init__(self, max_chunk_size: int = 600, min_chunk_size: int = 80) -> None:
         self.max_chunk_size = max_chunk_size
-        self.include_doc_title = include_doc_title
+        self.min_chunk_size = min_chunk_size
 
     def chunk(self, text: str) -> list[str]:
         if not text or not text.strip():
             return []
 
         doc_title = ""
-        if self.include_doc_title:
-            match = self._DOC_TITLE.search(text)
-            if match:
-                doc_title = match.group(1).strip()
+        title_match = re.search(r"^#\s+(.+)$", text, flags=re.MULTILINE)
+        if title_match:
+            doc_title = title_match.group(1).strip()
 
-        # Vị trí bắt đầu của từng heading "## " -> cắt văn bản thành các section.
-        starts = [m.start() for m in self._HEADING.finditer(text)]
-        if not starts:
-            # Không có heading (ví dụ file .txt thuần): quay về chiến lược đệ quy.
-            sections = RecursiveChunker(chunk_size=self.max_chunk_size).chunk(text)
-        else:
-            bounds = starts + [len(text)]
-            sections = [text[bounds[i] : bounds[i + 1]].strip() for i in range(len(starts))]
-            preamble = text[: starts[0]].strip()
-            # Phần mở đầu trước heading đầu tiên (thường chỉ là "# Tiêu đề") chỉ giữ
-            # lại khi nó thực sự mang nội dung, tránh tạo chunk rác.
-            if preamble and len(preamble.splitlines()) > 1:
-                sections.insert(0, preamble)
+        groups: list[list[str]] = []   # mỗi group = [heading ngữ cảnh, nội dung]
+        heading = ""
+        buffer: list[str] = []
+
+        def flush() -> None:
+            if buffer:
+                groups.append([heading, "\n".join(buffer)])
+                buffer.clear()
+
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("# "):
+                continue
+            if self._HEADING.match(stripped):
+                flush()
+                heading = stripped          # đổi mục -> đổi ngữ cảnh
+                continue
+            if self._CLAUSE.match(line):
+                flush()                     # mỗi điều khoản mở một chunk mới
+            buffer.append(stripped)
+        flush()
+
+        # Gộp các điều khoản quá ngắn NẰM CÙNG một mục để tránh chunk vụn.
+        merged: list[list[str]] = []
+        for head, body in groups:
+            if merged and merged[-1][0] == head and len(merged[-1][1]) < self.min_chunk_size:
+                merged[-1][1] = f"{merged[-1][1]}\n{body}"
+            else:
+                merged.append([head, body])
 
         chunks: list[str] = []
-        for section in sections:
-            if not section.strip():
-                continue
-            for piece in self._fit(section):
-                chunks.append(self._with_title(piece, doc_title))
-        return chunks
+        for head, body in merged:
+            context = "\n".join(part for part in (doc_title, head) if part)
+            for piece in self._fit(body):
+                chunks.append(f"{context}\n{piece}" if context else piece)
+        return [c for c in chunks if c.strip()]
 
-    def _fit(self, section: str) -> list[str]:
-        """Giữ nguyên section nếu vừa; nếu quá dài thì tái dùng RecursiveChunker."""
-        if len(section) <= self.max_chunk_size:
-            return [section]
-        return RecursiveChunker(chunk_size=self.max_chunk_size).chunk(section)
-
-    def _with_title(self, piece: str, doc_title: str) -> str:
-        """Gắn tiêu đề tài liệu vào chunk (nếu chunk chưa tự chứa tiêu đề đó)."""
-        if not doc_title or piece.lstrip().startswith("# "):
-            return piece
-        return f"{doc_title}\n{piece}"
+    def _fit(self, body: str) -> list[str]:
+        """Giữ nguyên điều khoản nếu vừa; quá dài thì tái dùng RecursiveChunker."""
+        if len(body) <= self.max_chunk_size:
+            return [body]
+        return RecursiveChunker(chunk_size=self.max_chunk_size).chunk(body)
 
 
 def _dot(a: list[float], b: list[float]) -> float:

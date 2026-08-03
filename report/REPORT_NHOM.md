@@ -1,6 +1,6 @@
 # Báo Cáo Nhóm — Lab 7: Embedding & Vector Store
 
-**Nhóm:** K4-Ecommerce-Shopee  
+**Nhóm:** C3_03 
 **Thành viên:**  
 - Nguyễn Kỳ Anh – 2A202601558  
 - Ngô Ngọc Quyền – 2A202601928  
@@ -76,10 +76,11 @@ Chạy `ChunkingStrategyComparator().compare()` trên 2-3 tài liệu (sau khi b
 ### Chiến lược của từng thành viên
 
 **Thành viên 1 — Nguyễn Kỳ Anh (2A202601558)**  
-- **Loại chiến lược:** FixedSizeChunker (có overlap)  
+- **Loại chiến lược:** `ClauseChunker` — chia theo **điều khoản** (custom), so sánh với đường cơ sở `FixedSizeChunker(400, 50)`  
 - **Mô tả & lý do chọn cho chủ đề này:**  
-  Chiến lược đơn giản, kích thước chunk đều, dễ kiểm soát. Phù hợp để làm baseline so sánh. Overlap giúp giảm việc cắt mất điều kiện/ngoại lệ quan trọng trong chính sách đổi trả.  
-- **Tham số dự kiến:** `chunk_size=400`, `overlap=50`
+  Khảo sát cấu trúc 6 tài liệu Shopee cho thấy **38 gạch đầu dòng + 8 mục đánh số**, trong khi chỉ có 19 heading — đơn vị ngữ nghĩa nhỏ nhất của tài liệu chính sách là *điều khoản* (mỗi điều kiện/ngoại lệ/mốc thời hạn), không phải *section*. `ClauseChunker` tách tới từng điều khoản nhưng vẫn đính kèm tiêu đề tài liệu + tiêu đề mục làm ngữ cảnh, tránh chunk "trơ trọi" mất chủ đề. Khác với `FixedSizeChunker` (cắt cứng theo ký tự, dễ tách rời điều kiện khỏi con số) và `HeadingChunker` của Bách (giữ trọn section, dễ loãng tín hiệu khi câu hỏi chỉ nhắm một điều khoản).
+- **Tham số:** `max_chunk_size=600`, `min_chunk_size=80`
+- **Kết quả thực tế:** 40 chunks; `paraphrase-multilingual-MiniLM-L12-v2` (local); top-1 đúng gold ở **5/5 query** — vượt baseline `FixedSizeChunker` cùng embedder (4/5 top-3, 3/5 top-1). Chi tiết: `src/NguyenKyAnh-2A202601558/REPORT_CANHAN.md` (Mục 5).
 
 **Thành viên 2 — Ngô Ngọc Quyền (2A202601928)**  
 - **Loại chiến lược:** RecursiveChunker  
@@ -130,25 +131,27 @@ Nhóm thống nhất 5 câu hỏi đánh giá trên bộ 5 tài liệu chính s�
 | 1 | Thời hạn tối đa để người mua gửi yêu cầu THHT trên Shopee? | 15 ngày kể từ khi đơn hàng được cập nhật trạng thái "Giao hàng thành công" (hoặc 24 giờ đối với sản phẩm Hàng tươi sống/Thực phẩm). | `shopee-return-refund-buyer.md` (Mục 2) |
 | 2 | Người bán chịu phí VC trả hàng tối đa bao nhiêu từ 01/04/2025? | Tối đa 40.000 VNĐ / đơn hàng hoàn trả thành công theo chính sách điều chỉnh phí từ 01/04/2025. | `shopee-shipping-fee-return-seller.md` (Mục 1 & 2) |
 | 3 | Quy trình giải quyết tranh chấp/khiếu nại gồm những bước nào? | Gồm 4 bước chính: (1) Tiếp nhận khiếu nại, (2) Yêu cầu bổ sung bằng chứng (24h), (3) Shopee xem xét & ra quyết định (3-5 ngày), (4) Hoàn tiền hoặc trả hàng. | `shopee-dispute-resolution.md` (Mục 2 & 3) |
-| 4 | Điều kiện bảo hành miễn phí khi mua trên Shopee? | Sản phẩm còn thời hạn bảo hành, có tem/phiếu bảo hành hợp lệ, lỗi do nhà sản xuất và không thuộc các trường hợp từ chối (rơi vỡ, vào nước). | `shopee-warranty-policy-buyer.md` (Mục 3) |
-| 5 | Người bán có bao nhiêu ngày để phản hồi quyết định hoàn tiền? | Người bán có 24-48 giờ (tùy theo lý do THHT) để phản hồi hoặc khiếu nại trước khi Shopee tự động hoàn tiền cho Người mua. | `shopee-return-refund-seller.md` (Mục 3) |
+| 4 | Điều kiện bảo hành miễn phí khi mua trên Shopee? | Sản phẩm còn thời hạn bảo hành, có tem/phiếu bảo hành hợp lệ, lỗi do nhà sản xuất và không thuộc các trường hợp từ chối (rơi vỡ, vào nước). | `shopee-warranty-buyer.md` (Mục 1-2) |
+| 5 | Người bán có bao nhiêu ngày để phản hồi quyết định hoàn tiền? | Người bán có 2 ngày (kể cả thứ 7, CN) để khiếu nại quyết định "Hoàn tiền ngay". | `shopee-return-process-seller.md` (Mục 3) |
 
 ### Bảng so sánh kết quả giữa các chiến lược trong nhóm
 
-| # | Câu hỏi | Nguyễn Kỳ Anh (FixedSize) | Ngô Ngọc Quyền (Recursive) | Nguyễn Hà Bách (HeadingChunker) | Chiến lược tốt nhất |
+| # | Câu hỏi | Nguyễn Kỳ Anh (ClauseChunker) | Ngô Ngọc Quyền (Recursive) | Nguyễn Hà Bách (HeadingChunker) | Chiến lược tốt nhất |
 |---|---------|---------------------------|----------------------------|---------------------------------|---------------------|
-| 1 | Thời hạn tối đa THHT? | Top-1 liên quan (bị cắt giữa dòng) | Top-1 `shopee-return-refund-buyer::chunk_1` — Score 0.6592; evidence top-3 | Top-1 đúng section (`## 2. Thời gian...`) — Score 0.230 | **HeadingChunker** |
-| 2 | Phí VC trả hàng từ 01/04/2025? | Top-2 liên quan | Top-1 `shopee-shipping-fee-return-seller::chunk_0` — Score 0.6668; evidence top-3 | Top-1 đúng file (`# Chính sách phí...`) — Score 0.163 | **Recursive / Heading** |
-| 3 | Quy trình giải quyết tranh chấp? | Top-3 không đúng file | Top-1 `shopee-dispute-resolution::chunk_0` — Score 0.8141; gold evidence ở top-2 | Top-3 lệch sang file return/shipping — Score 0.177 | **Recursive** |
-| 4 | Điều kiện bảo hành miễn phí? | Top-1 liên quan | Top-1 `shopee-warranty-buyer::chunk_0` — Score 0.8148; gold evidence ở top-3 | Top-1 đúng file, lệch section — Score 0.300 | **FixedSize / Recursive** |
-| 5 | Thời hạn phản hồi của Người bán? | Top-2 liên quan | Top-1 `shopee-return-process-seller::chunk_2` — Score 0.6891; evidence top-3 | Top-2 đúng section — Score 0.190 | **Recursive** |
+| 1 | Thời hạn tối đa THHT? | Top-1 `shopee-return-refund-buyer` — Score 0.8681 | Top-1 `shopee-return-refund-buyer::chunk_1` — Score 0.6592; evidence top-3 | Top-1 đúng section (`## 2. Thời gian...`) — Score 0.230 | **HeadingChunker** |
+| 2 | Phí VC trả hàng từ 01/04/2025? | Top-1 `shopee-shipping-fee-return-seller` — Score 0.6233 | Top-1 `shopee-shipping-fee-return-seller::chunk_0` — Score 0.6668; evidence top-3 | Top-1 đúng file (`# Chính sách phí...`) — Score 0.163 | **Recursive / Heading** |
+| 3 | Quy trình giải quyết tranh chấp? | Top-1 `shopee-dispute-resolution` — Score 0.5545 | Top-1 `shopee-dispute-resolution::chunk_0` — Score 0.8141; gold evidence ở top-2 | Top-3 lệch sang file return/shipping — Score 0.177 | **Recursive** |
+| 4 | Điều kiện bảo hành miễn phí? | Top-1 `shopee-warranty-buyer` — Score 0.8715 | Top-1 `shopee-warranty-buyer::chunk_0` — Score 0.8148; gold evidence ở top-3 | Top-1 đúng file, lệch section — Score 0.300 | **FixedSize / Recursive** |
+| 5 | Thời hạn phản hồi của Người bán? | Top-1 `shopee-return-process-seller` — Score 0.7608 | Top-1 `shopee-return-process-seller::chunk_2` — Score 0.6891; evidence top-3 | Top-2 đúng section — Score 0.190 | **Recursive** |
 
-> Điểm của Ngô Ngọc Quyền dùng `text-embedding-3-small`; kết quả HeadingChunker hiện dùng `MockEmbedder`. Cột “tốt nhất” là kết luận tạm thời và chỉ nên chốt sau khi cả ba strategy chạy cùng embedder.
+**Kết quả tổng hợp (Nguyễn Kỳ Anh):** `ClauseChunker` — top-1 đúng gold ở **cả 5/5 câu**, dùng embedder thật `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`. So sánh trực tiếp với baseline `FixedSizeChunker(400,50)` trên cùng 5 câu, cùng embedder: baseline chỉ đạt top-3 hit 4/5 (câu 1 trượt hoàn toàn — top-1 lạc sang `shopee-return-process-seller`), còn `ClauseChunker` 5/5 với top-1 đúng ở tất cả. Chi tiết và cách tái lập: `src/NguyenKyAnh-2A202601558/REPORT_CANHAN.md` (Mục 5).
+
+> Điểm của Ngô Ngọc Quyền dùng `text-embedding-3-small`; kết quả HeadingChunker hiện dùng `MockEmbedder`; kết quả Nguyễn Kỳ Anh dùng `paraphrase-multilingual-MiniLM-L12-v2` (local). Cột “tốt nhất” là kết luận tạm thời và chỉ nên chốt sau khi cả ba strategy chạy cùng embedder.
 
 **Tổng quan đánh giá:**
 - **HeadingChunker (Nguyễn Hà Bách):** Giữ trọn ngữ cảnh theo mục/tiêu đề Markdown (`## 1.`, `## 2.`), giúp chunk hoàn toàn độc lập và không bị đứt đoạn điều kiện.
 - **RecursiveChunker (Ngô Ngọc Quyền):** Đạt điểm tổng hợp ổn định nhất trên cả 5 query nhờ tính linh hoạt theo phân cấp separator (`\n\n` -> `\n` -> `. `).
-- **FixedSizeChunker (Nguyễn Kỳ Anh):** Hoạt động như baseline đơn giản nhưng dễ bị cắt ngang giữa câu hoặc điều kiện chính sách.
+- **ClauseChunker (Nguyễn Kỳ Anh):** Chia theo từng điều khoản (bullet/mục đánh số), đính kèm tiêu đề tài liệu + tiêu đề mục làm ngữ cảnh; đạt top-1 đúng gold ở cả 5/5 câu, vượt baseline `FixedSizeChunker` cùng embedder (4/5, câu 1 trượt hoàn toàn) — cho thấy tách nhỏ tới cấp điều khoản giúp tín hiệu tập trung hơn khi câu hỏi chỉ nhắm vào một điều kiện/mốc cụ thể.
 
 ---
 
