@@ -1,3 +1,6 @@
 doc_id,file_path,title,source_url,retrieved_at,document_version,license_or_permission
-k4-returns-policy,data/k4_ecommerce/returns-policy.md,Chính sách đổi trả,https://example.com/chinh-sach/doi-tra,2026-08-02,2026.1,example-template-replace-me
-k4-seller-listing,data/k4_ecommerce/seller-listing.md,Quy định đăng bán,https://example.com/nguoi-ban/dang-ban,2026-08-02,2026.1,example-template-replace-me
+shopee-return-refund-buyer,data/k4_ecommerce/shopee-return-refund-buyer.md,Chính sách Trả hàng và Hoàn tiền Shopee dành cho Người mua,https://help.shopee.vn/portal/4/article/79427,2026-08-03,not-stated,public-page
+shopee-return-process-seller,data/k4_ecommerce/shopee-return-process-seller.md,Quy trình Trả hàng/Hoàn tiền dành cho Người bán Shopee,https://banhang.shopee.vn/edu/article/563,2026-08-03,not-stated,public-page
+shopee-shipping-fee-return-seller,data/k4_ecommerce/shopee-shipping-fee-return-seller.md,Chính sách phí vận chuyển đơn Trả hàng/Hoàn tiền dành cho Người bán,https://banhang.shopee.vn/edu/article/3648,2026-08-03,not-stated,public-page
+shopee-dispute-resolution,data/k4_ecommerce/shopee-dispute-resolution.md,Quy trình giải quyết tranh chấp và xử lý khiếu nại trên Shopee,https://help.shopee.vn/portal/article/77265,2026-08-03,not-stated,public-page
+shopee-warranty-buyer,data/k4_ecommerce/shopee-warranty-buyer.md,Chính sách bảo hành cho sản phẩm mua tại Shopee dành cho Người mua,https://help.shopee.vn/4/article/79046,2026-08-03,not-stated,public-page
