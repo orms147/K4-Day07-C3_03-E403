@@ -2,7 +2,7 @@
 
 **Họ tên:** Nguyễn Hà Bách  
 **MSSV:** 2A202601592  
-**Nhóm:** K4-Ecommerce-Shopee  
+**Nhóm:** C3_03
 **Ngày:** 2026-08-03
 
 > **Nộp 1 bản / sinh viên.** Phần nhóm (lựa chọn tài liệu, thiết kế chiến lược, bộ câu hỏi đánh giá, demo) nộp chung 1 bản trong `REPORT_NHOM.md`. Chi tiết thang điểm: `docs/SCORING.md`.
