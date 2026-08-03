@@ -1,6 +1,6 @@
 # Báo Cáo Nhóm — Lab 7: Embedding & Vector Store
 
-**Nhóm:** K4-Ecommerce-Shopee  
+**Nhóm:** C3_03
 **Thành viên:**  
 - Nguyễn Kỳ Anh – 2A202601558  
 - Ngô Ngọc Quyền – 2A202601928  
