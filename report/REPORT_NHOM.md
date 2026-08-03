@@ -85,7 +85,8 @@ Chạy `ChunkingStrategyComparator().compare()` trên 2-3 tài liệu (sau khi b
 - **Loại chiến lược:** RecursiveChunker  
 - **Mô tả & lý do chọn:**  
   Ưu tiên tách theo đoạn (`\n\n`) → dòng → câu, nên giữ được cấu trúc tự nhiên của văn bản chính sách (các mục 1., 2., 3.). Phù hợp với tài liệu Shopee có nhiều tiêu đề và danh sách.  
-- **Tham số dự kiến:** `chunk_size=450` (hoặc mặc định của class)
+- **Tham số thực tế:** `chunk_size=450`
+- **Kết quả thực tế:** 22 chunks; `text-embedding-3-small`; filtered top-3 chứa gold evidence ở 5/5 query.
 
 **Thành viên 3 — Nguyễn Hà Bách (2A202601592)**  
 - **Loại chiến lược:** Heading / Section Chunker (custom)  
@@ -136,11 +137,13 @@ Nhóm thống nhất 5 câu hỏi đánh giá trên bộ 5 tài liệu chính s�
 
 | # | Câu hỏi | Nguyễn Kỳ Anh (FixedSize) | Ngô Ngọc Quyền (Recursive) | Nguyễn Hà Bách (HeadingChunker) | Chiến lược tốt nhất |
 |---|---------|---------------------------|----------------------------|---------------------------------|---------------------|
-| 1 | Thời hạn tối đa THHT? | Top-1 liên quan (bị cắt giữa dòng) | Top-1 liên quan | Top-1 đúng section (`## 2. Thời gian...`) — Score 0.230 | **HeadingChunker** |
-| 2 | Phí VC trả hàng từ 01/04/2025? | Top-2 liên quan | Top-1 liên quan | Top-1 đúng file (`# Chính sách phí...`) — Score 0.163 | **Recursive / Heading** |
-| 3 | Quy trình giải quyết tranh chấp? | Top-3 không đúng file | Top-2 liên quan | Top-3 lệch sang file return/shipping — Score 0.177 | **Recursive** |
-| 4 | Điều kiện bảo hành miễn phí? | Top-1 liên quan | Top-1 liên quan | Top-1 đúng file, lệch section — Score 0.300 | **FixedSize / Recursive** |
-| 5 | Thời hạn phản hồi của Người bán? | Top-2 liên quan | Top-1 liên quan | Top-2 đúng section — Score 0.190 | **Recursive** |
+| 1 | Thời hạn tối đa THHT? | Top-1 liên quan (bị cắt giữa dòng) | Top-1 `shopee-return-refund-buyer::chunk_1` — Score 0.6592; evidence top-3 | Top-1 đúng section (`## 2. Thời gian...`) — Score 0.230 | **HeadingChunker** |
+| 2 | Phí VC trả hàng từ 01/04/2025? | Top-2 liên quan | Top-1 `shopee-shipping-fee-return-seller::chunk_0` — Score 0.6668; evidence top-3 | Top-1 đúng file (`# Chính sách phí...`) — Score 0.163 | **Recursive / Heading** |
+| 3 | Quy trình giải quyết tranh chấp? | Top-3 không đúng file | Top-1 `shopee-dispute-resolution::chunk_0` — Score 0.8141; gold evidence ở top-2 | Top-3 lệch sang file return/shipping — Score 0.177 | **Recursive** |
+| 4 | Điều kiện bảo hành miễn phí? | Top-1 liên quan | Top-1 `shopee-warranty-buyer::chunk_0` — Score 0.8148; gold evidence ở top-3 | Top-1 đúng file, lệch section — Score 0.300 | **FixedSize / Recursive** |
+| 5 | Thời hạn phản hồi của Người bán? | Top-2 liên quan | Top-1 `shopee-return-process-seller::chunk_2` — Score 0.6891; evidence top-3 | Top-2 đúng section — Score 0.190 | **Recursive** |
+
+> Điểm của Ngô Ngọc Quyền dùng `text-embedding-3-small`; kết quả HeadingChunker hiện dùng `MockEmbedder`. Cột “tốt nhất” là kết luận tạm thời và chỉ nên chốt sau khi cả ba strategy chạy cùng embedder.
 
 **Tổng quan đánh giá:**
 - **HeadingChunker (Nguyễn Hà Bách):** Giữ trọn ngữ cảnh theo mục/tiêu đề Markdown (`## 1.`, `## 2.`), giúp chunk hoàn toàn độc lập và không bị đứt đoạn điều kiện.
