@@ -1,3 +1,6 @@
+Nguyễn Kỳ Anh - 2A202601558
+Ngô Ngọc Quyền - 2A202601928
+Nguyễn Hà Bách - 2A202601592
 # K4 — Ngày 7: Nền Tảng Dữ Liệu, Embedding & Vector Store
 
 > Bản K4 của Lab 07. Hướng dẫn Codelabs được phát riêng trên lớp/LMS (không kèm trong repo); yêu cầu Giai đoạn 2 riêng xem [K4_VARIANT.md](K4_VARIANT.md).
